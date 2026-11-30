@@ -1,6 +1,6 @@
 // Service worker: guarda la app para que abra sin internet.
 // Sube el número de versión cada vez que cambies index.html para forzar la actualización.
-const CACHE = 'royo-avatar-ai-v3';
+const CACHE = 'royo-avatar-ai-v4';
 const FILES = [
   './',
   './index.html',
@@ -18,13 +18,30 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== 'royo-avatar-shared').map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
 
+// Recibe fotos de "Compartir → Royo Avatar" (Royo Cloud, galería, Chrome/Google Imágenes).
+async function handleShare(request) {
+  const base = new URL('./', self.registration.scope).href;
+  try {
+    const form = await request.formData();
+    const file = form.getAll('image').find(f => f && typeof f !== 'string' && f.size);
+    if (!file) return Response.redirect(base + '?shared=error', 303);
+    const c = await caches.open('royo-avatar-shared');
+    await c.put('shared-image', new Response(file, { headers: { 'Content-Type': file.type || 'image/jpeg', 'X-Name': encodeURIComponent(file.name || 'compartida') } }));
+    return Response.redirect(base + '?shared=1', 303);
+  } catch (err) {
+    return Response.redirect(base + '?shared=error', 303);
+  }
+}
+
 // Red primero (para recibir cambios), caché si no hay conexión.
 self.addEventListener('fetch', e => {
+  const url = new URL(e.request.url);
+  if (e.request.method === 'POST' && url.pathname.endsWith('/share-target')) { e.respondWith(handleShare(e.request)); return; }
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(
     fetch(e.request)
