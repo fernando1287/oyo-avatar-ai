@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Royo Avatar AI</title>
+<meta name="description" content="Laboratorio de personajes: importa una imagen, ajústala y exporta PNG y ficha JSON.">
+<meta name="theme-color" content="#11151d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Royo Avatar">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;background:#11151d;color:#edf2ff;font:16px system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);min-height:100vh}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 22px;border-bottom:1px solid #383e4b}
+h1{font-size:22px;margin:0}h2{margin-top:0}
+small{color:#aeb9cc}
+main{display:grid;grid-template-columns:minmax(0,2fr) minmax(260px,1fr);gap:16px;padding:16px;max-width:1200px;margin:auto}
+.panel{background:#1b2230;border:1px solid #384253;border-radius:16px;padding:16px}
+.stage{min-height:420px;display:grid;place-items:center;background:#252c38;border-radius:12px;overflow:hidden;border:2px dashed transparent;transition:border-color .15s}
+.stage.drag{border-color:#b8a8ff}
+canvas{max-width:100%;max-height:65vh;object-fit:contain;display:block}
+label{display:block;margin:12px 0}
+input:not([type=range]):not([type=checkbox]),select{width:100%;background:#131923;color:#fff;border:1px solid #485367;border-radius:8px;padding:10px;font:inherit}
+input[type=range]{width:100%;accent-color:#a996ff}
+input[type=checkbox]{accent-color:#a996ff;width:18px;height:18px;vertical-align:middle}
+button,.upload{display:block;width:100%;background:#b8a8ff;color:#141024;border:0;border-radius:10px;padding:12px;font:inherit;font-weight:700;margin:8px 0;cursor:pointer;text-align:center}
+button.secondary{background:#2c3546;color:#edf2ff;border:1px solid #485367}
+button:disabled{opacity:.45;cursor:not-allowed}
+#install{width:auto;margin:0;padding:8px 14px}
+.status{color:#ffd28c;font-size:14px}
+.hint{color:#aeb9cc;font-size:13px;margin:4px 0}
+details{margin:12px 0;border-top:1px solid #384253;padding-top:12px}
+summary{cursor:pointer;font-weight:700}
+#empty{color:#b7c4d6;text-align:center;padding:24px}
+[hidden]{display:none!important}
+@media(max-width:700px){main{grid-template-columns:1fr;padding:10px}.stage{min-height:280px}canvas{max-height:48vh}header{padding:12px 14px}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>ROYO <span style="color:#b8a8ff">AVATAR AI</span></h1><small>Laboratorio 01</small></div>
+  <button id="install" hidden>Instalar app</button>
+</header>
+<main>
+  <section class="panel">
+    <div class="stage" id="stage">
+      <div id="empty">Importa una fotografía autorizada o un avatar propio para empezar.<br><small>También puedes arrastrarla aquí.</small></div>
+      <canvas id="view" hidden></canvas>
+    </div>
+    <p id="info">Sin imagen cargada</p>
+    <button id="export" disabled>Exportar imagen PNG</button>
+    <p class="hint" id="exportHint">Carga una imagen y marca la autorización para exportar.</p>
+  </section>
+  <section class="panel">
+    <h2>Personaje</h2>
+    <label>Nombre<input id="name" placeholder="Mi avatar" autocomplete="off"></label>
+    <label class="upload">Importar referencia<input id="file" type="file" accept="image/*" hidden></label>
+    <label><input id="consent" type="checkbox"> Tengo autorización para usar esta imagen.</label>
+    <details open>
+      <summary>Ajustes de imagen</summary>
+      <label>Brillo <output id="bv">100</output>%<input id="b" type="range" min="40" max="180" value="100"></label>
+      <label>Contraste <output id="cv">100</output>%<input id="c" type="range" min="40" max="180" value="100"></label>
+      <label>Saturación <output id="sv">100</output>%<input id="s" type="range" min="0" max="180" value="100"></label>
+      <button id="reset" class="secondary">Restablecer</button>
+    </details>
+    <details>
+      <summary>Configuración de producción</summary>
+      <label>Resolución objetivo<select id="res"><option>HD</option><option selected>2K</option><option>4K</option></select></label>
+      <label>Cantidad de poses<select id="poses"><option>15</option><option selected>30</option><option>60</option></select></label>
+      <label>Animación<select id="motion"><option>Caminata</option><option>Carrera</option><option>Salto</option><option>Saludo</option><option>Baile</option></select></label>
+      <button id="profile" class="secondary">Guardar ficha JSON</button>
+    </details>
+    <p class="status">Motor IA y animación: pendientes de conectar. Los ajustes y la exportación local sí funcionan, también sin internet.</p>
+  </section>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const canvas = $('view'), ctx = canvas.getContext('2d', { willReadFrequently: true });
+const SLIDERS = ['b', 'c', 's'];
+const MAX_PIXELS = 16e6; // límite seguro de canvas en móviles (iOS ~16.7 MP)
+const STORE = 'royo-avatar-ai:v1';
+let img = null, fileName = '', scaled = false, original = null, pending = false;
+
+// ¿El navegador soporta ctx.filter? (Safari < 18 no)
+const nativeFilter = (() => {
+  if (!('filter' in ctx)) return false;
+  ctx.filter = 'blur(1px)';
+  const ok = ctx.filter === 'blur(1px)';
+  ctx.filter = 'none';
+  return ok;
+})();
+
+const val = k => Number($(k).value);
+
+// ---- Preferencias guardadas ----
+function save() {
+  try {
+    localStorage.setItem(STORE, JSON.stringify({
+      name: $('name').value, res: $('res').value, poses: $('poses').value, motion: $('motion').value,
+      b: val('b'), c: val('c'), s: val('s')
+    }));
+  } catch (e) {}
+}
+function load() {
+  try {
+    const d = JSON.parse(localStorage.getItem(STORE) || 'null');
+    if (!d) return;
+    for (const k of ['name', 'res', 'poses', 'motion', ...SLIDERS]) if (d[k] != null) $(k).value = d[k];
+  } catch (e) {}
+}
+
+// ---- Dibujo ----
+function updateUI() {
+  for (const k of SLIDERS) $(k + 'v').value = $(k).value;
+  const can = !!img && $('consent').checked;
+  $('export').disabled = !can;
+  $('exportHint').hidden = can;
+}
+
+function applyPixels() { // respaldo cuando no hay ctx.filter: mismas fórmulas que CSS
+  const b = val('b') / 100, c = val('c') / 100, s = val('s') / 100;
+  const out = new ImageData(new Uint8ClampedArray(original.data), original.width, original.height);
+  const d = out.data, cl = v => v < 0 ? 0 : v > 255 ? 255 : v;
+  const m = [
+    .213 + .787 * s, .715 - .715 * s, .072 - .072 * s,
+    .213 - .213 * s, .715 + .285 * s, .072 - .072 * s,
+    .213 - .213 * s, .715 - .715 * s, .072 + .928 * s
+  ];
+  for (let i = 0; i < d.length; i += 4) {
+    let r = cl(d[i] * b), g = cl(d[i + 1] * b), bl = cl(d[i + 2] * b);
+    r = cl((r - 127.5) * c + 127.5); g = cl((g - 127.5) * c + 127.5); bl = cl((bl - 127.5) * c + 127.5);
+    d[i] = m[0] * r + m[1] * g + m[2] * bl;
+    d[i + 1] = m[3] * r + m[4] * g + m[5] * bl;
+    d[i + 2] = m[6] * r + m[7] * g + m[8] * bl;
+  }
+  ctx.putImageData(out, 0, 0);
+}
+
+function render() {
+  pending = false;
+  if (!img) return;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (nativeFilter) {
+    ctx.filter = `brightness(${val('b')}%) contrast(${val('c')}%) saturate(${val('s')}%)`;
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    ctx.filter = 'none';
+  } else {
+    applyPixels();
+  }
+}
+function draw() { // agrupa redibujados por fotograma para que los deslizadores vayan fluidos
+  updateUI();
+  if (!pending) { pending = true; requestAnimationFrame(render); }
+}
+
+// ---- Carga de imagen ----
+function loadFile(f) {
+  if (!f) return;
+  if (!f.type.startsWith('image/')) { $('info').textContent = 'Ese archivo no es una imagen.'; return; }
+  const u = URL.createObjectURL(f), i = new Image();
+  i.onload = () => {
+    URL.revokeObjectURL(u);
+    let w = i.naturalWidth, h = i.naturalHeight;
+    scaled = w * h > MAX_PIXELS;
+    if (scaled) { const k = Math.sqrt(MAX_PIXELS / (w * h)); w = Math.floor(w * k); h = Math.floor(h * k); }
+    img = i; fileName = f.name;
+    canvas.width = w; canvas.height = h;
+    if (!nativeFilter) { ctx.drawImage(i, 0, 0, w, h); original = ctx.getImageData(0, 0, w, h); }
+    canvas.hidden = false; $('empty').hidden = true;
+    $('info').textContent = `${w} × ${h} px — ${scaled ? `reducida desde ${i.naturalWidth} × ${i.naturalHeight} px (límite del navegador)` : 'resolución original'}`;
+    draw();
+  };
+  i.onerror = () => { URL.revokeObjectURL(u); $('info').textContent = 'No se pudo abrir la imagen (formato no compatible con este navegador).'; };
+  i.src = u;
+}
+$('file').onchange = () => { loadFile($('file').files[0]); $('file').value = ''; }; // permite volver a elegir el mismo archivo
+
+const stage = $('stage');
+['dragenter', 'dragover'].forEach(ev => stage.addEventListener(ev, e => { e.preventDefault(); stage.classList.add('drag'); }));
+['dragleave', 'drop'].forEach(ev => stage.addEventListener(ev, e => { e.preventDefault(); stage.classList.remove('drag'); }));
+stage.addEventListener('drop', e => loadFile(e.dataTransfer.files[0]));
+
+// ---- Controles ----
+for (const k of SLIDERS) $(k).oninput = () => { draw(); save(); };
+$('consent').onchange = updateUI;
+$('reset').onclick = () => { for (const k of SLIDERS) $(k).value = 100; draw(); save(); };
+for (const k of ['name', 'res', 'poses', 'motion']) $(k).addEventListener('change', save);
+
+const safeName = () => ($('name').value.trim() || 'avatar').replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '') || 'avatar';
+function download(blob, name) {
+  const u = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 1500);
+}
+$('export').onclick = () => {
+  if (!img || !$('consent').checked) return;
+  render(); // asegura que el canvas tenga el último ajuste
+  canvas.toBlob(b => b ? download(b, safeName() + '.png') : ($('info').textContent = 'No se pudo exportar la imagen.'), 'image/png');
+};
+$('profile').onclick = () => download(new Blob([JSON.stringify({
+  nombre: $('name').value,
+  autorizacion: $('consent').checked,
+  imagen: img ? { archivo: fileName, ancho: canvas.width, alto: canvas.height, reducida: scaled } : null,
+  resolucionObjetivo: $('res').value,
+  poses: Number($('poses').value),
+  movimiento: $('motion').value,
+  ajustes: { brillo: val('b'), contraste: val('c'), saturacion: val('s') },
+  estadoIA: 'pendiente',
+  creado: new Date().toISOString()
+}, null, 2)], { type: 'application/json' }), safeName() + '-ficha.json');
+
+load(); updateUI();
+
+// ---- App instalable ----
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+let deferredPrompt = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; $('install').hidden = false; });
+$('install').onclick = async () => {
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; $('install').hidden = true;
+};
+addEventListener('appinstalled', () => { $('install').hidden = true; });
+</script>
+</body>
+</html>
