@@ -39,6 +39,9 @@ details{margin:12px 0;border-top:1px solid #384253;padding-top:12px}
 summary{cursor:pointer;font-weight:700}
 #empty{color:#b7c4d6;text-align:center;padding:24px}
 [hidden]{display:none!important}
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip:rect(0 0 0 0);pointer-events:none}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.row2 button{margin:4px 0}
+#loadMsg.err{color:#ff9c9c}
 @media(max-width:700px){main{grid-template-columns:1fr;padding:10px}.stage{min-height:280px}canvas{max-height:48vh}header{padding:12px 14px}}
 </style>
 </head>
@@ -60,7 +63,13 @@ summary{cursor:pointer;font-weight:700}
   <section class="panel">
     <h2>Personaje</h2>
     <label>Nombre<input id="name" placeholder="Mi avatar" autocomplete="off"></label>
-    <label class="upload">Importar referencia<input id="file" type="file" accept="image/*" hidden></label>
+    <div class="row2">
+      <button id="pick" type="button">Importar foto</button>
+      <button id="shoot" type="button" class="secondary">Tomar foto</button>
+    </div>
+    <input id="file" class="vh" type="file" accept="image/*,.heic,.heif">
+    <input id="camera" class="vh" type="file" accept="image/*" capture="environment">
+    <p class="hint" id="loadMsg" hidden></p>
     <label><input id="consent" type="checkbox"> Tengo autorización para usar esta imagen.</label>
     <details open>
       <summary>Ajustes de imagen</summary>
@@ -161,28 +170,56 @@ function draw() { // agrupa redibujados por fotograma para que los deslizadores 
 }
 
 // ---- Carga de imagen ----
-function loadFile(f) {
+function msg(text, err) {
+  const m = $('loadMsg'); m.textContent = text || ''; m.hidden = !text; m.classList.toggle('err', !!err);
+}
+// Decodifica con <img>; si falla, intenta createImageBitmap (algunos Android).
+function decode(f) {
+  return new Promise((ok, fail) => {
+    const u = URL.createObjectURL(f), i = new Image();
+    i.onload = () => { URL.revokeObjectURL(u); ok({ src: i, w: i.naturalWidth, h: i.naturalHeight }); };
+    i.onerror = () => {
+      URL.revokeObjectURL(u);
+      if (!window.createImageBitmap) return fail();
+      createImageBitmap(f).then(bm => ok({ src: bm, w: bm.width, h: bm.height }), fail);
+    };
+    i.src = u;
+  });
+}
+async function loadFile(f) {
   if (!f) return;
-  if (!f.type.startsWith('image/')) { $('info').textContent = 'Ese archivo no es una imagen.'; return; }
-  const u = URL.createObjectURL(f), i = new Image();
-  i.onload = () => {
-    URL.revokeObjectURL(u);
-    let w = i.naturalWidth, h = i.naturalHeight;
+  const ext = (f.name.split('.').pop() || '').toLowerCase();
+  // Algunas galerías de Android no indican el tipo: solo rechazamos si claramente no es imagen.
+  // (a veces llegan sin tipo o como application/octet-stream), así que intentamos abrir todo excepto video/audio/texto.
+  if (/^(video|audio|text)\//.test(f.type)) { msg('Ese archivo no es una imagen.', true); return; }
+  msg('Cargando foto…');
+  try {
+    const d = await decode(f);
+    let w = d.w, h = d.h;
+    if (!w || !h) throw new Error('vacía');
     scaled = w * h > MAX_PIXELS;
     if (scaled) { const k = Math.sqrt(MAX_PIXELS / (w * h)); w = Math.floor(w * k); h = Math.floor(h * k); }
-    img = i; fileName = f.name;
+    img = d.src; fileName = f.name || 'foto';
     canvas.width = w; canvas.height = h;
-    if (!nativeFilter) { ctx.drawImage(i, 0, 0, w, h); original = ctx.getImageData(0, 0, w, h); }
+    if (!nativeFilter) { ctx.drawImage(img, 0, 0, w, h); original = ctx.getImageData(0, 0, w, h); }
     canvas.hidden = false; $('empty').hidden = true;
-    $('info').textContent = `${w} × ${h} px — ${scaled ? `reducida desde ${i.naturalWidth} × ${i.naturalHeight} px (límite del navegador)` : 'resolución original'}`;
+    $('info').textContent = `${w} × ${h} px — ${scaled ? `reducida desde ${d.w} × ${d.h} px (límite del navegador)` : 'resolución original'}`;
+    msg('Foto cargada ✓');
     draw();
-  };
-  i.onerror = () => { URL.revokeObjectURL(u); $('info').textContent = 'No se pudo abrir la imagen (formato no compatible con este navegador).'; };
-  i.src = u;
+    // En el teléfono la vista queda arriba, lejos del botón: la mostramos.
+    if (stage.getBoundingClientRect().top < 0 || innerWidth <= 700) stage.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (e) {
+    const heic = ['heic', 'heif'].includes(ext) || /hei[cf]/i.test(f.type);
+    msg(heic
+      ? 'Este navegador no abre fotos HEIC/HEIF. Elige la foto como JPG (en Samsung: Cámara → Ajustes → desactiva "Ahorrar espacio / HEIF"), o envíatela a ti mismo por WhatsApp y vuelve a importarla.'
+      : 'No se pudo abrir esa imagen. Prueba con otra foto (JPG o PNG).', true);
+  }
 }
-$('file').onchange = () => { loadFile($('file').files[0]); $('file').value = ''; }; // permite volver a elegir el mismo archivo
-
 const stage = $('stage');
+for (const id of ['file', 'camera']) $(id).onchange = () => { loadFile($(id).files[0]); $(id).value = ''; }; // permite volver a elegir el mismo archivo
+$('pick').onclick = () => $('file').click();
+$('shoot').onclick = () => $('camera').click();
+
 ['dragenter', 'dragover'].forEach(ev => stage.addEventListener(ev, e => { e.preventDefault(); stage.classList.add('drag'); }));
 ['dragleave', 'drop'].forEach(ev => stage.addEventListener(ev, e => { e.preventDefault(); stage.classList.remove('drag'); }));
 stage.addEventListener('drop', e => loadFile(e.dataTransfer.files[0]));
