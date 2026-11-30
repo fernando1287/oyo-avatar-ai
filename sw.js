@@ -1,6 +1,6 @@
 // Service worker: guarda la app para que abra sin internet.
 // Sube el número de versión cada vez que cambies index.html para forzar la actualización.
-const CACHE = 'royo-avatar-ai-v2';
+const CACHE = 'royo-avatar-ai-v3';
 const FILES = [
   './',
   './index.html',

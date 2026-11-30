@@ -15,79 +15,116 @@
 <meta name="apple-mobile-web-app-title" content="Royo Avatar">
 <style>
 *{box-sizing:border-box}
-html,body{margin:0;background:#11151d;color:#edf2ff;font:16px system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);min-height:100vh}
-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 22px;border-bottom:1px solid #383e4b}
-h1{font-size:22px;margin:0}h2{margin-top:0}
-small{color:#aeb9cc}
-main{display:grid;grid-template-columns:minmax(0,2fr) minmax(260px,1fr);gap:16px;padding:16px;max-width:1200px;margin:auto}
-.panel{background:#1b2230;border:1px solid #384253;border-radius:16px;padding:16px}
-.stage{min-height:420px;display:grid;place-items:center;background:#252c38;border-radius:12px;overflow:hidden;border:2px dashed transparent;transition:border-color .15s}
+html,body{margin:0;height:100%;background:#0d1118;color:#edf2ff;font:15px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overscroll-behavior:none}
+body{height:100vh;height:100dvh;overflow:hidden;position:relative}
+:root{--top:env(safe-area-inset-top);--bot:env(safe-area-inset-bottom);--l:env(safe-area-inset-left);--r:env(safe-area-inset-right);--glass:rgba(17,21,29,.72)}
+/* Imagen a pantalla completa, de fondo */
+.stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#1a202b;border:2px dashed transparent}
 .stage.drag{border-color:#b8a8ff}
-canvas{max-width:100%;max-height:65vh;object-fit:contain;display:block}
-label{display:block;margin:12px 0}
-input:not([type=range]):not([type=checkbox]),select{width:100%;background:#131923;color:#fff;border:1px solid #485367;border-radius:8px;padding:10px;font:inherit}
-input[type=range]{width:100%;accent-color:#a996ff}
+canvas{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain}
+#empty{color:#b7c4d6;text-align:center;padding:16px;max-width:300px}
+/* Capa de controles flotantes */
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(184,168,255,.25)}
+header{position:fixed;top:calc(var(--top) + 6px);left:calc(var(--l) + 6px);right:calc(var(--r) + 6px);z-index:5;display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:12px}
+h1{font-size:15px;margin:0;white-space:nowrap}
+#status{flex:1;min-width:0;text-align:right;font-size:12px;color:#cfd8ea;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#status.err{color:#ff9c9c;white-space:normal}
+.rail{position:fixed;z-index:5;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:6px;padding:6px;border-radius:14px}
+.rail.left{left:calc(var(--l) + 6px)}.rail.right{right:calc(var(--r) + 6px)}
+.rail button,.bar button{display:flex;flex-direction:column;align-items:center;gap:2px;width:56px;margin:0;padding:7px 2px;background:transparent;color:#e3e9f6;border:1px solid transparent;border-radius:10px;font-size:10px;font-weight:600;line-height:1.1}
+.ic{font-size:21px;line-height:1}
+.rail button.on,.bar button.on{background:rgba(184,168,255,.25);border-color:#b8a8ff;color:#fff}
+/* Paneles junto a cada barra */
+.pane{position:fixed;z-index:6;top:50%;transform:translateY(-50%);width:min(250px,calc(100vw - 96px));max-height:calc(100dvh - 150px);overflow-y:auto;padding:12px 14px;border-radius:14px;display:none}
+.pane.on{display:block}
+.pane.left{left:calc(var(--l) + 80px)}.pane.right{right:calc(var(--r) + 80px)}
+.pane h2{font-size:15px;margin:0 0 6px;display:flex;justify-content:space-between;align-items:center}
+.close{width:auto!important;margin:0!important;padding:2px 10px!important;background:transparent!important;color:#cfd8ea!important;border:1px solid #485367!important;font-size:13px!important}
+/* Barra inferior y franja de ajustes */
+.bar{position:fixed;z-index:5;bottom:calc(var(--bot) + 6px);left:50%;transform:translateX(-50%);display:flex;gap:6px;padding:6px;border-radius:14px}
+.bar button{flex-direction:row;width:auto;padding:8px 12px;font-size:13px;gap:6px}
+.bar .ic{font-size:18px}
+#sliders{position:fixed;z-index:5;left:calc(var(--l) + 76px);right:calc(var(--r) + 76px);bottom:calc(var(--bot) + 66px);padding:6px 12px;border-radius:14px;display:none}
+#sliders.on{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 14px}
+#sliders label{margin:2px 0;font-size:12px}
+label{display:block;margin:10px 0}
+input:not([type=range]):not([type=checkbox]),select{width:100%;background:rgba(19,25,35,.9);color:#fff;border:1px solid #485367;border-radius:8px;padding:9px;font:inherit;margin-top:4px}
+input[type=range]{width:100%;accent-color:#b8a8ff;height:26px;margin:0}
 input[type=checkbox]{accent-color:#a996ff;width:18px;height:18px;vertical-align:middle}
-button,.upload{display:block;width:100%;background:#b8a8ff;color:#141024;border:0;border-radius:10px;padding:12px;font:inherit;font-weight:700;margin:8px 0;cursor:pointer;text-align:center}
+.lbl{display:flex;justify-content:space-between}
+button{display:block;width:100%;background:#b8a8ff;color:#141024;border:0;border-radius:10px;padding:11px;font:inherit;font-weight:700;margin:8px 0;cursor:pointer;text-align:center}
 button.secondary{background:#2c3546;color:#edf2ff;border:1px solid #485367}
 button:disabled{opacity:.45;cursor:not-allowed}
-#install{width:auto;margin:0;padding:8px 14px}
-.status{color:#ffd28c;font-size:14px}
-.hint{color:#aeb9cc;font-size:13px;margin:4px 0}
-details{margin:12px 0;border-top:1px solid #384253;padding-top:12px}
-summary{cursor:pointer;font-weight:700}
-#empty{color:#b7c4d6;text-align:center;padding:24px}
+#install{width:auto;margin:0;padding:5px 10px;font-size:12px}
+.status{color:#ffd28c;font-size:12.5px}
+.hint{color:#cfd8ea;font-size:12.5px;margin:4px 0}
 [hidden]{display:none!important}
 .vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip:rect(0 0 0 0);pointer-events:none}
-.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.row2 button{margin:4px 0}
-#loadMsg.err{color:#ff9c9c}
-@media(max-width:700px){main{grid-template-columns:1fr;padding:10px}.stage{min-height:280px}canvas{max-height:48vh}header{padding:12px 14px}}
+@media(max-width:600px){
+  #sliders{left:calc(var(--l) + 6px);right:calc(var(--r) + 6px)}
+  #sliders.on{grid-template-columns:1fr;gap:0;padding:4px 10px}
+  #sliders label{display:grid;grid-template-columns:92px 1fr;align-items:center;gap:8px;margin:0}
+  #sliders .lbl{font-size:11.5px}
+  .rail button{width:50px;font-size:9.5px}.ic{font-size:19px}
+  .pane.left{left:calc(var(--l) + 70px)}.pane.right{right:calc(var(--r) + 70px)}
+  .pane{width:min(240px,calc(100vw - 84px))}
+}
 </style>
 </head>
 <body>
-<header>
-  <div><h1>ROYO <span style="color:#b8a8ff">AVATAR AI</span></h1><small>Laboratorio 01</small></div>
-  <button id="install" hidden>Instalar app</button>
-</header>
-<main>
-  <section class="panel">
-    <div class="stage" id="stage">
-      <div id="empty">Importa una fotografía autorizada o un avatar propio para empezar.<br><small>También puedes arrastrarla aquí.</small></div>
-      <canvas id="view" hidden></canvas>
-    </div>
-    <p id="info">Sin imagen cargada</p>
-    <button id="export" disabled>Exportar imagen PNG</button>
-    <p class="hint" id="exportHint">Carga una imagen y marca la autorización para exportar.</p>
-  </section>
-  <section class="panel">
-    <h2>Personaje</h2>
-    <label>Nombre<input id="name" placeholder="Mi avatar" autocomplete="off"></label>
-    <div class="row2">
-      <button id="pick" type="button">Importar foto</button>
-      <button id="shoot" type="button" class="secondary">Tomar foto</button>
-    </div>
-    <input id="file" class="vh" type="file" accept="image/*,.heic,.heif">
-    <input id="camera" class="vh" type="file" accept="image/*" capture="environment">
-    <p class="hint" id="loadMsg" hidden></p>
-    <label><input id="consent" type="checkbox"> Tengo autorización para usar esta imagen.</label>
-    <details open>
-      <summary>Ajustes de imagen</summary>
-      <label>Brillo <output id="bv">100</output>%<input id="b" type="range" min="40" max="180" value="100"></label>
-      <label>Contraste <output id="cv">100</output>%<input id="c" type="range" min="40" max="180" value="100"></label>
-      <label>Saturación <output id="sv">100</output>%<input id="s" type="range" min="0" max="180" value="100"></label>
-      <button id="reset" class="secondary">Restablecer</button>
-    </details>
-    <details>
-      <summary>Configuración de producción</summary>
-      <label>Resolución objetivo<select id="res"><option>HD</option><option selected>2K</option><option>4K</option></select></label>
-      <label>Cantidad de poses<select id="poses"><option>15</option><option selected>30</option><option>60</option></select></label>
-      <label>Animación<select id="motion"><option>Caminata</option><option>Carrera</option><option>Salto</option><option>Saludo</option><option>Baile</option></select></label>
-      <button id="profile" class="secondary">Guardar ficha JSON</button>
-    </details>
-    <p class="status">Motor IA y animación: pendientes de conectar. Los ajustes y la exportación local sí funcionan, también sin internet.</p>
-  </section>
+<main class="stage" id="stage">
+  <div id="empty">Toca 🖼️ <b>Galería</b> o 📷 <b>Cámara</b> para empezar.<br><small>Usa una foto autorizada o un avatar propio.</small></div>
+  <canvas id="view" hidden></canvas>
 </main>
+
+<header class="glass">
+  <h1>ROYO <span style="color:#b8a8ff">AVATAR AI</span></h1>
+  <div id="status">Sin imagen cargada</div>
+  <button id="install" hidden>Instalar</button>
+</header>
+
+<nav class="rail left glass" aria-label="Imagen y personaje">
+  <button id="pick" type="button"><span class="ic">🖼️</span>Galería</button>
+  <button id="shoot" type="button"><span class="ic">📷</span>Cámara</button>
+  <button type="button" data-pane="pPersonaje"><span class="ic">👤</span>Personaje</button>
+</nav>
+<section class="pane left glass" id="pPersonaje">
+  <h2>Personaje <button type="button" class="close">✕</button></h2>
+  <label>Nombre<input id="name" placeholder="Mi avatar" autocomplete="off"></label>
+  <label><input id="consent" type="checkbox"> Tengo autorización para usar esta imagen.</label>
+  <p class="hint">Necesaria para exportar la imagen.</p>
+  <p class="status">Motor IA y animación: pendientes de conectar. Los ajustes y la exportación local sí funcionan, también sin internet.</p>
+</section>
+
+<nav class="rail right glass" aria-label="Herramientas">
+  <button type="button" data-pane="pProduccion"><span class="ic">🎬</span>Producción</button>
+  <button type="button" data-pane="pExportar"><span class="ic">💾</span>Exportar</button>
+</nav>
+<section class="pane right glass" id="pProduccion">
+  <h2>Producción <button type="button" class="close">✕</button></h2>
+  <label>Resolución objetivo<select id="res"><option>HD</option><option selected>2K</option><option>4K</option></select></label>
+  <label>Cantidad de poses<select id="poses"><option>15</option><option selected>30</option><option>60</option></select></label>
+  <label>Animación<select id="motion"><option>Caminata</option><option>Carrera</option><option>Salto</option><option>Saludo</option><option>Baile</option></select></label>
+</section>
+<section class="pane right glass" id="pExportar">
+  <h2>Exportar <button type="button" class="close">✕</button></h2>
+  <button id="export" disabled>Imagen PNG</button>
+  <p class="hint" id="exportHint">Carga una imagen y marca la autorización en 👤 Personaje para exportar.</p>
+  <button id="profile" class="secondary">Ficha JSON</button>
+</section>
+
+<div id="sliders" class="glass">
+  <label><span class="lbl">Brillo <span><output id="bv">100</output>%</span></span><input id="b" type="range" min="40" max="180" value="100"></label>
+  <label><span class="lbl">Contraste <span><output id="cv">100</output>%</span></span><input id="c" type="range" min="40" max="180" value="100"></label>
+  <label><span class="lbl">Saturación <span><output id="sv">100</output>%</span></span><input id="s" type="range" min="0" max="180" value="100"></label>
+</div>
+<nav class="bar glass" aria-label="Ajustes de imagen">
+  <button type="button" id="toggleSliders"><span class="ic">🎚️</span>Ajustes</button>
+  <button type="button" id="reset"><span class="ic">↺</span>Restablecer</button>
+</nav>
+
+<input id="file" class="vh" type="file" accept="image/*,.heic,.heif">
+<input id="camera" class="vh" type="file" accept="image/*" capture="environment">
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -95,7 +132,7 @@ const canvas = $('view'), ctx = canvas.getContext('2d', { willReadFrequently: tr
 const SLIDERS = ['b', 'c', 's'];
 const MAX_PIXELS = 16e6; // límite seguro de canvas en móviles (iOS ~16.7 MP)
 const STORE = 'royo-avatar-ai:v1';
-let img = null, fileName = '', scaled = false, original = null, pending = false;
+let info = 'Sin imagen cargada', img = null, fileName = '', scaled = false, original = null, pending = false;
 
 // ¿El navegador soporta ctx.filter? (Safari < 18 no)
 const nativeFilter = (() => {
@@ -171,7 +208,9 @@ function draw() { // agrupa redibujados por fotograma para que los deslizadores 
 
 // ---- Carga de imagen ----
 function msg(text, err) {
-  const m = $('loadMsg'); m.textContent = text || ''; m.hidden = !text; m.classList.toggle('err', !!err);
+  const m = $('status'); m.textContent = text || ''; m.classList.toggle('err', !!err);
+  clearTimeout(msg.t);
+  if (err) msg.t = setTimeout(() => { m.classList.remove('err'); m.textContent = info; }, 9000);
 }
 // Decodifica con <img>; si falla, intenta createImageBitmap (algunos Android).
 function decode(f) {
@@ -203,11 +242,9 @@ async function loadFile(f) {
     canvas.width = w; canvas.height = h;
     if (!nativeFilter) { ctx.drawImage(img, 0, 0, w, h); original = ctx.getImageData(0, 0, w, h); }
     canvas.hidden = false; $('empty').hidden = true;
-    $('info').textContent = `${w} × ${h} px — ${scaled ? `reducida desde ${d.w} × ${d.h} px (límite del navegador)` : 'resolución original'}`;
-    msg('Foto cargada ✓');
+    info = `✓ ${w} × ${h} px${scaled ? ` (reducida desde ${d.w} × ${d.h})` : ''}`;
+    msg(info);
     draw();
-    // En el teléfono la vista queda arriba, lejos del botón: la mostramos.
-    if (stage.getBoundingClientRect().top < 0 || innerWidth <= 700) stage.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (e) {
     const heic = ['heic', 'heif'].includes(ext) || /hei[cf]/i.test(f.type);
     msg(heic
@@ -223,6 +260,26 @@ $('shoot').onclick = () => $('camera').click();
 ['dragenter', 'dragover'].forEach(ev => stage.addEventListener(ev, e => { e.preventDefault(); stage.classList.add('drag'); }));
 ['dragleave', 'drop'].forEach(ev => stage.addEventListener(ev, e => { e.preventDefault(); stage.classList.remove('drag'); }));
 stage.addEventListener('drop', e => loadFile(e.dataTransfer.files[0]));
+
+// ---- Paneles flotantes ----
+const narrow = () => innerWidth <= 600;
+function closePanes(except) {
+  document.querySelectorAll('.pane.on').forEach(p => { if (p.id !== except) p.classList.remove('on'); });
+  document.querySelectorAll('[data-pane]').forEach(b => b.classList.toggle('on', b.dataset.pane === except && $(except).classList.contains('on')));
+}
+document.querySelectorAll('[data-pane]').forEach(btn => btn.onclick = () => {
+  const p = $(btn.dataset.pane), open = !p.classList.contains('on');
+  // en pantallas angostas solo un panel a la vez (y sin la franja de ajustes)
+  if (narrow()) { closePanes(); setSliders(false); }
+  else document.querySelectorAll('.pane.on').forEach(o => { if (o.classList.contains('left') === p.classList.contains('left')) o.classList.remove('on'); });
+  p.classList.toggle('on', open);
+  document.querySelectorAll('[data-pane]').forEach(b => b.classList.toggle('on', $(b.dataset.pane).classList.contains('on')));
+});
+document.querySelectorAll('.pane .close').forEach(c => c.onclick = () => { c.closest('.pane').classList.remove('on'); closePanes(); });
+function setSliders(on) { $('sliders').classList.toggle('on', on); $('toggleSliders').classList.toggle('on', on); }
+$('toggleSliders').onclick = () => { const on = !$('sliders').classList.contains('on'); if (on && narrow()) closePanes(); setSliders(on); };
+setSliders(true);
+stage.addEventListener('click', e => { if (e.target === stage || e.target === canvas) closePanes(); }); // tocar la imagen cierra paneles
 
 // ---- Controles ----
 for (const k of SLIDERS) $(k).oninput = () => { draw(); save(); };
