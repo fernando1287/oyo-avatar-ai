@@ -1,6 +1,6 @@
 // Service worker: guarda la app para que abra sin internet.
 // Sube el número de versión cada vez que cambies index.html para forzar la actualización.
-const CACHE = 'royo-avatar-ai-v4';
+const CACHE = 'royo-avatar-ai-v5';
 const FILES = [
   './',
   './index.html',
@@ -28,9 +28,16 @@ async function handleShare(request) {
   const base = new URL('./', self.registration.scope).href;
   try {
     const form = await request.formData();
-    const file = form.getAll('image').find(f => f && typeof f !== 'string' && f.size);
-    if (!file) return Response.redirect(base + '?shared=error', 303);
     const c = await caches.open('royo-avatar-shared');
+    let file = null;
+    for (const [, v] of form.entries()) if (v && typeof v !== 'string' && v.size) { file = v; break; }
+    if (!file) {
+      // Algunas apps comparten un enlace en vez del archivo: lo guardamos para intentar descargarlo.
+      const text = [form.get('url'), form.get('text'), form.get('title')].filter(Boolean).join(' ');
+      if (!text) return Response.redirect(base + '?shared=error', 303);
+      await c.put('shared-link', new Response(text));
+      return Response.redirect(base + '?shared=link', 303);
+    }
     await c.put('shared-image', new Response(file, { headers: { 'Content-Type': file.type || 'image/jpeg', 'X-Name': encodeURIComponent(file.name || 'compartida') } }));
     return Response.redirect(base + '?shared=1', 303);
   } catch (err) {

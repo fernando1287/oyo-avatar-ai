@@ -46,7 +46,9 @@
             ".jpeg",
             ".png",
             ".webp",
-            ".gif"
+            ".gif",
+            ".heic",
+            "application/octet-stream"
           ]
         }
       ]

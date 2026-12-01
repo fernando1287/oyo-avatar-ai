@@ -91,8 +91,9 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <section class="pane left glass" id="pImportar">
   <h2>Importar foto <button type="button" class="close">✕</button></h2>
   <button id="pick" type="button">🖼️ Mis fotos</button>
+  <button id="pickFiles" type="button" class="secondary">📁 Archivos / Descargas</button>
   <button id="cloud" type="button" class="secondary">☁️ Royo Cloud</button>
-  <p class="hint" id="cloudHelp" hidden>En Royo Cloud abre la foto y toca <b>Compartir → Royo Avatar</b>. Si no aparece, descárgala y vuelve aquí a 🖼️ Mis fotos.</p>
+  <p class="hint" id="cloudHelp" hidden>En Royo Cloud abre la foto y toca <b>Compartir → Royo Avatar</b>. Si la exportas o descargas, vuelve aquí y toca <b>📁 Archivos / Descargas</b>.</p>
   <label>🔎 Google Imágenes<input id="gq" type="search" placeholder="¿Qué buscas?" enterkeyhint="search"></label>
   <button id="gsearch" type="button" class="secondary">Buscar en Google</button>
   <p class="hint">En Google mantén presionada la imagen → <b>Compartir → Royo Avatar</b>, o <b>Copiar imagen</b> y vuelve a tocar 📋 Pegar.</p>
@@ -137,6 +138,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 </nav>
 
 <input id="file" class="vh" type="file" accept="image/*,.heic,.heif">
+<input id="files" class="vh" type="file" accept="image/*,application/octet-stream,.jpg,.jpeg,.png,.webp,.gif,.heic,.heif">
 <input id="camera" class="vh" type="file" accept="image/*" capture="environment">
 <script>
 'use strict';
@@ -267,8 +269,9 @@ async function loadFile(f) {
   }
 }
 const stage = $('stage');
-for (const id of ['file', 'camera']) $(id).onchange = () => { loadFile($(id).files[0]); $(id).value = ''; }; // permite volver a elegir el mismo archivo
+for (const id of ['file', 'files', 'camera']) $(id).onchange = () => { loadFile($(id).files[0]); $(id).value = ''; }; // permite volver a elegir el mismo archivo
 $('pick').onclick = () => $('file').click();
+$('pickFiles').onclick = () => $('files').click(); // abre el administrador de archivos (carpeta Descargas)
 
 // ---- Otras fuentes: Royo Cloud, Google, portapapeles, enlace, Compartir ----
 const ROYO_CLOUD = 'https://royo-cloud.fernandobejarano1287.workers.dev/';
@@ -299,7 +302,9 @@ addEventListener('paste', e => { // Ctrl+V o "Pegar" del sistema
 });
 
 async function fromUrl() {
-  let u = $('url').value.trim();
+  return fetchImage($('url').value.trim());
+}
+async function fetchImage(u) {
   if (!u) return;
   if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
   msg('Descargando imagen…');
@@ -314,12 +319,37 @@ async function fromUrl() {
 }
 $('fromUrl').onclick = fromUrl;
 
+// Si la otra app compartió un enlace en vez de la foto, intentamos descargarlo.
+async function receiveSharedLink() {
+  try {
+    const c = await caches.open('royo-avatar-shared');
+    const r = await c.match('shared-link');
+    if (!r) return;
+    const text = await r.text();
+    await c.delete('shared-link');
+    const link = (text.match(/https?:\/\/\S+/) || [])[0];
+    if (!link) { msg('Llegó texto pero no una imagen: ' + text.slice(0, 80), true); return; }
+    $('url').value = link;
+    try {
+      const resp = await fetch(link, { mode: 'cors', credentials: 'include' });
+      const blob = resp.ok ? await resp.blob() : null;
+      if (blob && (blob.type.startsWith('image/') || !blob.type || blob.type === 'application/octet-stream')) {
+        return loadFile(new File([blob], decodeURIComponent(link.split('/').pop().split('?')[0]) || 'compartida', { type: blob.type }));
+      }
+    } catch (e) {}
+    // No se pudo descargar: mostramos el enlace para que la persona elija otra forma.
+    if (!$('pImportar').classList.contains('on')) document.querySelector('[data-pane=pImportar]').click();
+    msg('Llegó un enlace, no la foto, y ese sitio no deja descargarla desde aquí. Exporta la foto como archivo y usa 📁 Archivos / Descargas.', true);
+  } catch (e) { msg('No se pudo recibir lo compartido.', true); }
+}
+
 // Fotos que llegan con "Compartir → Royo Avatar" (las guarda el service worker)
 async function receiveShared() {
   const q = new URLSearchParams(location.search);
   if (!q.has('shared')) return;
   history.replaceState(null, '', location.pathname);
   if (q.get('shared') === 'error') { msg('No llegó ninguna imagen al compartir.', true); return; }
+  if (q.get('shared') === 'link') return receiveSharedLink();
   try {
     const c = await caches.open('royo-avatar-shared');
     const r = await c.match('shared-image');
